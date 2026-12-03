@@ -214,8 +214,9 @@ class CocoaPlayerWindow:
         status.setSelectable_(False)
         status.setFont_(NSFont.boldSystemFontOfSize_(14))
         status.setAutoresizingMask_(NSViewWidthSizable | NSViewMaxYMargin)
-        status.setAccessibilityLabel_("재생 상태. 플레이어 준비 중")
-        status.setAccessibilityRoleDescription_("재생 상태")
+        # 1초마다 바뀌는 표시는 VoiceOver의 자동 낭독 대상에서 제외한다.
+        # 진행 시간은 재생 창에서 L 키를 누르면 음성으로 확인할 수 있다.
+        status.setAccessibilityElement_(False)
 
         content.addSubview_(webView)
         content.addSubview_(status)
@@ -360,7 +361,6 @@ class CocoaPlayerWindow:
         if self._statusField is None:
             return
         self._statusField.setStringValue_(text)
-        self._statusField.setAccessibilityLabel_("재생 상태. " + text)
 
     def player_state(self) -> PlayerState:
         return self.state
