@@ -106,10 +106,11 @@
   function armAutoplayCheck() {
     if (autoplayTimer) clearTimeout(autoplayTimer);
     autoplayTimer = setTimeout(function () {
-      if (playback !== 'playing' && playback !== 'ended' && playback !== 'error') {
+      // 사용자가 일시정지한 경우는 자동 재생 실패가 아니다.
+      if (playback === 'loading' || playback === 'buffering' || playback === 'idle') {
         post('event', { name: 'autoplay_blocked' });
       }
-    }, 4500);
+    }, 12000);
   }
 
   function show(which) {

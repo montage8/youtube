@@ -352,8 +352,9 @@ class AppController:
     def _open_embed_after_failure(self, video: Video, generation: int, message: str) -> None:
         if generation != self._play_generation:
             return
-        self.announce(f"{message} 공식 플레이어로 전환합니다.", "high")
-        self.view.open_player(video, "ytplayer", None)
+        # 영상+음성 결합 스트림이 없는 영상은 음성 전용을 먼저 시도한다.
+        self.announce("영상과 음성이 함께 제공되지 않아 음성 재생을 시도합니다.", "high")
+        self._retry_audio()
 
     def _open_stream_if_current(self, video: Video, generation: int, stream_url: str) -> None:
         if generation == self._play_generation:
@@ -377,7 +378,12 @@ class AppController:
         self._on_main(lambda: self._open_audio_if_current(video, generation, url))
 
     def _audio_failed(self, generation: int) -> None:
-        if generation == self._play_generation:
+        if generation != self._play_generation:
+            return
+        if self.config.player_engine == "adfree" and self._current_video is not None:
+            self.announce("음성 주소를 얻지 못해 공식 플레이어로 전환합니다.", "high")
+            self.view.open_player(self._current_video, "ytplayer", None)
+        else:
             self.announce("음성도 재생할 수 없습니다. Esc로 돌아가 링크를 복사해 유튜브에서 확인해 주세요.", "high")
 
     def _open_audio_if_current(self, video: Video, generation: int, url: str) -> None:
@@ -590,7 +596,10 @@ class AppController:
             else:
                 self.announce("동영상 재생이 끝났습니다. Esc 키를 누르면 표로 돌아갑니다.")
         elif name == "autoplay_blocked":
-            self.announce("자동 재생이 막혔습니다. 스페이스바를 눌러 재생하세요.", "high")
+            if not self._audio_fallback_started:
+                self._retry_audio()
+            else:
+                self.announce("자동 재생이 시작되지 않았습니다. 스페이스바를 눌러 재생해 주세요.", "high")
         elif name in ("error", "unplayable"):
             if not self._audio_fallback_started:
                 self._retry_audio()

@@ -1,0 +1,45 @@
+from ytaccess.config import Config
+from ytaccess.controller import AppController, InlineExecutor
+from ytaccess.demo_backend import DemoBackend
+from ytaccess.models import BackendError
+from ytaccess.speech import Announcer
+from ytaccess.ui.base import NullView
+
+
+def build(engine='ytplayer'):
+    config=Config(speech_mode='off', player_engine=engine)
+    view=NullView()
+    backend=DemoBackend()
+    controller=AppController(config,backend,view,Announcer(config),executor=InlineExecutor())
+    controller.start()
+    return controller,view
+
+
+def test_direct_video_missing_tries_audio_before_embedded():
+    controller,view=build('adfree')
+    controller.backend.resolve_audio=lambda video:'https://example.test/audio.m4a'
+    controller.play(0)
+    assert view.player_opened == [(view.rows[0].id,'adfree','https://example.test/audio.m4a')]
+    assert any('음성 전용' in text for text in view.announcements)
+
+
+def test_if_neither_direct_video_nor_audio_is_available_embedded_is_attempted_once():
+    controller,view=build('adfree')
+    def fail(video): raise BackendError('no audio')
+    controller.backend.resolve_audio=fail
+    controller.play(0)
+    assert view.player_opened == [(view.rows[0].id,'ytplayer',None)]
+    controller.player_event('unplayable')
+    assert len(view.player_opened)==1
+    assert '유튜브에서' in view.announcements[-1]
+
+
+def test_no_autoplay_tries_audio_then_requests_user_action_if_it_also_cannot_start():
+    controller,view=build()
+    controller.backend.resolve_audio=lambda video:'https://example.test/audio.m4a'
+    controller.play(0)
+    controller.player_event('autoplay_blocked')
+    assert view.player_opened[-1][1:] == ('adfree','https://example.test/audio.m4a')
+    controller.player_event('autoplay_blocked')
+    assert len(view.player_opened)==2
+    assert '스페이스바' in view.announcements[-1]
