@@ -10,6 +10,14 @@
 # 가상환경은 있지만 ytaccess 패키지가 설치되지 않은 경우에는 패키지만 설치합니다.
 set -euo pipefail
 
+# Homebrew tools might not be on PATH when launched from Finder or SSH.
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+if [ "$(id -u)" -eq 0 ]; then
+  echo "sudo 없이 mac 계정으로 실행하세요: bash /Users/mac/youtube/run_ytaccess.sh"
+  exit 1
+fi
+
 # 스크립트가 어느 위치에서 실행되든 프로젝트 루트로 이동
 cd "$(dirname "$0")"
 

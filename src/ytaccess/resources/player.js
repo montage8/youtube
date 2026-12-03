@@ -106,7 +106,7 @@
   function armAutoplayCheck() {
     if (autoplayTimer) clearTimeout(autoplayTimer);
     autoplayTimer = setTimeout(function () {
-      if (playback !== 'playing' && playback !== 'ended') {
+      if (playback !== 'playing' && playback !== 'ended' && playback !== 'error') {
         post('event', { name: 'autoplay_blocked' });
       }
     }, 4500);
@@ -160,7 +160,11 @@
     yt.on('buffering', function () { setState('buffering'); });
     yt.on('ended', function () { setState('ended'); post('event', { name: 'ended' }); });
     yt.on('timeupdate', emitState);
-    yt.on('unplayable', function () { post('event', { name: 'unplayable' }); });
+    yt.on('unplayable', function () {
+      lastError = '영상 플레이어에서 재생할 수 없습니다';
+      setState('error');
+      post('event', { name: 'unplayable' });
+    });
     yt.on('error', function (err) {
       lastError = String(err && err.message || err || '알 수 없는 오류');
       setState('error');
@@ -171,7 +175,7 @@
     if (muted) yt.mute(); else yt.unMute();
     yt.load(videoId, true, 0);
     // 일부 macOS 환경에서는 첫 재생에 사용자 동작이 필요합니다.
-    setTimeout(function () { if (yt && playback !== 'playing') yt.play(); }, 1500);
+    setTimeout(function () { if (yt && playback !== 'playing' && playback !== 'error') yt.play(); }, 1500);
     armAutoplayCheck();
   }
 

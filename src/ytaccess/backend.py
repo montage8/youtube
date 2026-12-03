@@ -76,6 +76,8 @@ class YtDlpBackend:
             "retries": 2,
             "socket_timeout": 20,
             "geo_bypass_country": self.region,
+            # 검색 URL에 hl을 넣는 것만으로는 yt-dlp 내부 API 언어가 바뀌지 않는다.
+            "extractor_args": {"youtube": {"lang": [self.language]}},
         }
         if self.cookies_from_browser:
             opts["cookiesfrombrowser"] = (self.cookies_from_browser,)
@@ -285,6 +287,22 @@ class YtDlpBackend:
         if not url:
             raise BackendError("이 영상은 직접 재생 주소를 제공하지 않습니다. yt-player 엔진을 사용해 주세요.")
         return str(url)
+
+    def resolve_audio(self, video: Video) -> str:
+        """영상과 음성이 분리된 경우 사용할 음성 전용 주소. DRM은 지원하지 않는다."""
+        opts = self._options({
+            "skip_download": True,
+            "noplaylist": True,
+            "format": "bestaudio[ext=m4a][language^=ko]/bestaudio[language^=ko]/bestaudio[ext=m4a]/bestaudio",
+        })
+        try:
+            with self._ytdlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(video.url, download=False)
+        except Exception as exc:
+            raise BackendError(f"음성 재생 주소를 얻지 못했습니다: {exc}") from exc
+        if not isinstance(info, dict) or not str(info.get("url") or "").startswith("https://"):
+            raise BackendError("이 영상의 음성 재생 주소를 얻지 못했습니다.")
+        return str(info["url"])
 
 
 def _as_int(value: Any) -> int | None:

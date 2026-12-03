@@ -81,6 +81,9 @@ class AppController:
         self.auto_next = False
         # 표(재생목록)에서 재생 중인 동영상 id. None이면 목록에서 재생한 것이 아님.
         self._now_playing_id: str | None = None
+        self._current_video: Video | None = None
+        self._play_generation = 0
+        self._audio_fallback_started = False
         # 재생 속도: YouTube가 지원하는 단계 중에서 고릅니다 (0배는 재생이 멈추므로 최저 0.25배).
         self.playback_rate = 1.0
 
@@ -187,9 +190,10 @@ class AppController:
         with self._lock:
             self._generation += 1
             generation = self._generation
+            query, mode = self.query, self.mode
             self.loading = True
         self._update_status("동영상을 불러오는 중입니다…")
-        self._submit(self._fetch_worker, generation, 1, self.config.page_size, True)
+        self._submit(self._fetch_worker, generation, 1, self.config.page_size, True, query, mode)
 
     def load_more(self) -> None:
         with self._lock:
@@ -203,8 +207,9 @@ class AppController:
             generation = self._generation
             start = self.cursor
             count = self.config.page_size
+            query, mode = self.query, self.mode
         self._update_status("동영상을 더 불러오는 중입니다…")
-        self._submit(self._fetch_worker, generation, start, count, False)
+        self._submit(self._fetch_worker, generation, start, count, False, query, mode)
 
     def row_selected(self, index: int) -> None:
         """표 커서가 끝에 가까워지면 자동으로 50개를 더 붙입니다."""
@@ -219,14 +224,16 @@ class AppController:
         if should_load:
             self.load_more()
 
-    def _fetch_worker(self, generation: int, start: int, count: int, replace: bool) -> None:
+    def _fetch_worker(self, generation: int, start: int, count: int, replace: bool, query: str, mode: SortMode) -> None:
         try:
-            page: Page = self.backend.fetch(self.query, self.mode, start, count)
+            page: Page = self.backend.fetch(query, mode, start, count)
         except BackendError as exc:
-            self._on_main(lambda: self._fetch_failed(generation, str(exc)))
+            message = str(exc)
+            self._on_main(lambda: self._fetch_failed(generation, message))
             return
         except Exception as exc:  # 예상치 못한 오류도 화면에 알립니다
-            self._on_main(lambda: self._fetch_failed(generation, f"검색 중 오류: {exc}"))
+            message = f"검색 중 오류: {exc}"
+            self._on_main(lambda: self._fetch_failed(generation, message))
             return
         self._on_main(lambda: self._apply_page(generation, page, replace))
 
@@ -296,12 +303,15 @@ class AppController:
         self._start_video(video)
 
     def _start_video(self, video: Video) -> None:
+        self._play_generation += 1
+        self._current_video = video
+        self._audio_fallback_started = False
         engine = self.config.player_engine
         self.playback_rate = 1.0  # 새 영상은 항상 보통 속도(1배)로 시작
         self.player_state = PlayerState(title=video.title, engine=engine, playback="loading")
         self.announce(f"{video.title} 재생을 준비합니다.")
         if engine == "adfree":
-            self._submit(self._resolve_and_play, video)
+            self._submit(self._resolve_and_play, video, self._play_generation)
         else:
             self._on_main(lambda: self.view.open_player(video, "ytplayer", None))
 
@@ -330,19 +340,51 @@ class AppController:
     def _refresh_player_flags(self) -> None:
         self.set_player_state(self.player_state)
 
-    def _resolve_and_play(self, video: Video) -> None:
+    def _resolve_and_play(self, video: Video, generation: int) -> None:
         try:
             stream_url = self.backend.resolve_stream(video)
         except BackendError as exc:
             message = str(exc)
-            self._on_main(
-                lambda: (
-                    self.announce(f"{message} yt-player로 전환합니다.", "high"),
-                    self.view.open_player(video, "ytplayer", None),
-                )
-            )
+            self._on_main(lambda: self._open_embed_after_failure(video, generation, message))
             return
-        self._on_main(lambda: self.view.open_player(video, "adfree", stream_url))
+        self._on_main(lambda: self._open_stream_if_current(video, generation, stream_url))
+
+    def _open_embed_after_failure(self, video: Video, generation: int, message: str) -> None:
+        if generation != self._play_generation:
+            return
+        self.announce(f"{message} 공식 플레이어로 전환합니다.", "high")
+        self.view.open_player(video, "ytplayer", None)
+
+    def _open_stream_if_current(self, video: Video, generation: int, stream_url: str) -> None:
+        if generation == self._play_generation:
+            self.view.open_player(video, "adfree", stream_url)
+
+    def _retry_audio(self) -> None:
+        video = self._current_video
+        if video is None or self._audio_fallback_started:
+            return
+        self._audio_fallback_started = True
+        generation = self._play_generation
+        self.announce("영상 재생이 어려워 음성만 재생할 수 있는지 확인합니다.", "high")
+        self._submit(self._resolve_audio_worker, video, generation)
+
+    def _resolve_audio_worker(self, video: Video, generation: int) -> None:
+        try:
+            url = self.backend.resolve_audio(video)
+        except Exception:
+            self._on_main(lambda: self._audio_failed(generation))
+            return
+        self._on_main(lambda: self._open_audio_if_current(video, generation, url))
+
+    def _audio_failed(self, generation: int) -> None:
+        if generation == self._play_generation:
+            self.announce("음성도 재생할 수 없습니다. Esc로 돌아가 링크를 복사해 유튜브에서 확인해 주세요.", "high")
+
+    def _open_audio_if_current(self, video: Video, generation: int, url: str) -> None:
+        if generation != self._play_generation:
+            return
+        self.announce("음성 전용으로 재생합니다. 영상은 표시되지 않습니다.", "high")
+        self.view.open_player(video, "adfree", url)
 
     def copy_link(self, index: int | None = None) -> None:
         video = self._video_at(self.view.selected_index() if index is None else index)
@@ -443,6 +485,8 @@ class AppController:
         self.player_state = state
 
         if action == "escape":
+            self._play_generation += 1
+            self._current_video = None
             self.view.close_player()
             self.view.focus_table()
             self.announce("재생을 종료하고 동영상 표로 돌아왔습니다.")
@@ -547,12 +591,15 @@ class AppController:
                 self.announce("동영상 재생이 끝났습니다. Esc 키를 누르면 표로 돌아갑니다.")
         elif name == "autoplay_blocked":
             self.announce("자동 재생이 막혔습니다. 스페이스바를 눌러 재생하세요.", "high")
-        elif name == "error":
-            self.announce(f"재생 오류: {detail or '알 수 없는 오류'}", "high")
-        elif name == "unplayable":
-            self.announce("이 영상은 퍼가기가 금지되어 yt-player로 재생할 수 없습니다. Esc로 돌아가 다른 영상을 선택하세요.", "high")
+        elif name in ("error", "unplayable"):
+            if not self._audio_fallback_started:
+                self._retry_audio()
+            else:
+                self.announce("재생할 수 없습니다. Esc로 돌아가 링크를 복사해 유튜브에서 확인해 주세요.", "high")
 
     def player_closed(self) -> None:
+        self._play_generation += 1
+        self._current_video = None
         self.view.focus_table()
         self.announce("재생 창이 닫혔습니다. 동영상 표로 돌아왔습니다.")
 
