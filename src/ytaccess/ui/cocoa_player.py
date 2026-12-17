@@ -43,7 +43,7 @@ from .base import normalize_key_action
 RESOURCES = Path(__file__).resolve().parent.parent / "resources"
 _PLAYER_HINT = (
     "동영상 재생 창. 숫자 0부터 9는 영상 길이의 0부터 90퍼센트 지점으로 이동, "
-    "세미콜론은 5초 뒤로, 아포스트로피는 5초 앞으로, U와 D는 볼륨, F와 S는 재생 속도, "
+    "세미콜론은 5초 뒤로, 아포스트로피는 5초 앞으로, 커맨드를 함께 누르면 5분 이동, U와 D는 볼륨, F와 S는 재생 속도, "
     "L은 현재 위치 읽기, 스페이스바는 재생과 일시정지, Esc는 닫기입니다."
 )
 
@@ -140,6 +140,15 @@ class PlayerWebView(WKWebView):
         if owner is not None and owner.handle_key(event):
             return
         objc.super(PlayerWebView, self).keyDown_(event)
+
+    def performKeyEquivalent_(self, event: Any) -> bool:
+        # Command key equivalents can be dispatched before keyDown by AppKit.
+        mask = getattr(AppKit, "NSEventModifierFlagCommand", None) or getattr(AppKit, "NSCommandKeyMask", 1 << 20)
+        if event.modifierFlags() & mask and int(event.keyCode()) in (39, 41):
+            owner = getattr(self, "owner", None)
+            if owner is not None and owner.handle_key(event):
+                return True
+        return objc.super(PlayerWebView, self).performKeyEquivalent_(event)
 
 
 class CocoaPlayerWindow:

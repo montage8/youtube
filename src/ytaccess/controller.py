@@ -512,11 +512,15 @@ class AppController:
             else:
                 self.announce(f"{percent}퍼센트 지점으로 이동합니다.")
             return True
-        if action in ("seek_back", "seek_forward"):
-            delta = -self.config.seek_step if action == "seek_back" else self.config.seek_step
-            self.view.player_seek_relative(delta)
+        if action in ("seek_back", "seek_forward", "seek_back_long", "seek_forward_long"):
+            backward = action in ("seek_back", "seek_back_long")
+            step = 300 if action.endswith("_long") else self.config.seek_step
+            delta = -step if backward else step
+            # Some views update the shared state in player_seek_relative; compute first.
             target = max(0.0, min(state.duration or 1e9, state.current_time + delta))
-            self.announce(f"{self.config.seek_step}초 {'뒤로' if delta < 0 else '앞으로'} 이동. 현재 {formatting.format_spoken_time(target)}.")
+            self.view.player_seek_relative(delta)
+            amount = "5분" if step == 300 else f"{step}초"
+            self.announce(f"{amount} {'뒤로' if backward else '앞으로'} 이동. 현재 {formatting.format_spoken_time(target)}.")
             return True
         if action in ("volume_up", "volume_down"):
             delta = self.config.volume_step if action == "volume_up" else -self.config.volume_step

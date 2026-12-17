@@ -42,6 +42,8 @@ def normalize_key_action(chars: str = "", keycode: int | None = None, command: b
     chars = chars or ""
     if keycode == KEY_ESCAPE or chars.startswith("\x1b"):
         return "escape"
+    if command and keycode in (KEY_SEMICOLON, KEY_APOSTROPHE):
+        return "seek_back_long" if keycode == KEY_SEMICOLON else "seek_forward_long"
     if keycode in KEY_KEYPAD_DIGITS:
         return "digit:" + KEY_KEYPAD_DIGITS[keycode]
     if command and chars:
@@ -82,6 +84,8 @@ Command+,  홈 검색어 변경
 숫자 0~9 (키패드 포함)  영상 길이의 0~90퍼센트 지점으로 이동 (0은 처음)
 ; (세미콜론)  5초 뒤로
 ' (아포스트로피)  5초 앞으로
+Command+;  5분 뒤로
+Command+'  5분 앞으로
 U  볼륨 올리기
 D  볼륨 내리기
 F  재생 속도 빠르게 (0.25배부터 2배까지 단계별로)

@@ -18,3 +18,14 @@ def test_player_js_playback_rate() -> None:
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "NO_ERROR" in result.stdout
+
+
+def test_seek_coalescing_js():
+    import subprocess
+    import shutil
+    from pathlib import Path
+    import pytest
+    if not shutil.which('node'):
+        pytest.skip('node unavailable')
+    script = Path(__file__).with_name('seek_js_check.js')
+    subprocess.run(['node', str(script)], check=True, timeout=10)

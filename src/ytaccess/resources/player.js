@@ -29,6 +29,8 @@
   var playback = 'idle';
   var lastError = '';
   var autoplayTimer = null;
+  var seekTimer = null;
+  var pendingSeek = null;
 
   function post(type, payload) {
     try {
@@ -216,6 +218,7 @@
 
   // ---------------------------------------------------------------- 공통 조작
   function seek(seconds) {
+    if (seekTimer) { clearTimeout(seekTimer); seekTimer = null; pendingSeek = null; }
     if (engine === 'none') return;
     var d = duration();
     var target = Math.max(0, Number(seconds) || 0);
@@ -231,7 +234,22 @@
     else emitState();
   }
 
-  function seekRelative(delta) { seek(currentTime() + (Number(delta) || 0)); }
+  // Coalesce rapid key repeats so the player does not repeatedly discard buffers.
+  // A real seek may still need to buffer; never pause or force play here.
+  function seekRelative(delta) {
+    if (engine === 'none') return;
+    var d = duration();
+    var base = pendingSeek === null ? currentTime() : pendingSeek;
+    pendingSeek = Math.max(0, base + (Number(delta) || 0));
+    if (d > 0) pendingSeek = Math.min(d - 0.25, pendingSeek);
+    if (seekTimer) clearTimeout(seekTimer);
+    seekTimer = setTimeout(function () {
+      var target = pendingSeek;
+      seekTimer = null;
+      pendingSeek = null;
+      if (target !== null) seek(target);
+    }, 100);
+  }
 
   function setVolume(value) {
     volume = Math.max(0, Math.min(100, Number(value) || 0));
@@ -285,6 +303,7 @@
   }
 
   function stop() {
+    if (seekTimer) { clearTimeout(seekTimer); seekTimer = null; pendingSeek = null; }
     if (autoplayTimer) { clearTimeout(autoplayTimer); autoplayTimer = null; }
     if (yt) { try { yt.stop(); yt.destroy(); } catch (e) { /* 무시 */ } }
     yt = null;
@@ -321,7 +340,7 @@
 
   // 메시지 핸들러가 아직 등록되지 않았을 때를 대비한 주기적 상태 전송
   setInterval(emitState, 1000);
-  hintEl.textContent = "숫자 0~9 위치 이동 · ; ' 5초 뒤·앞 · U D 볼륨 · F S 속도 · L 현재 위치 · Esc 닫기";
+  hintEl.textContent = "숫자 0~9 위치 이동 · ; ' 5초 뒤·앞 (Command 함께: 5분) · U D 볼륨 · F S 속도 · L 현재 위치 · Esc 닫기";
   post('event', { name: 'ready' });
   emitState();
 })();
