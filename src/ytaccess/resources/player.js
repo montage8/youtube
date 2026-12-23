@@ -32,6 +32,8 @@
   var userStartTimer = null;
   var seekTimer = null;
   var pendingSeek = null;
+  var seekBurstTarget = null;
+  var seekBurstDispatched = null;
 
   function post(type, payload) {
     try {
@@ -234,6 +236,8 @@
   // ---------------------------------------------------------------- 공통 조작
   function seek(seconds) {
     if (seekTimer) { clearTimeout(seekTimer); seekTimer = null; pendingSeek = null; }
+    seekBurstTarget = null;
+    seekBurstDispatched = null;
     if (engine === 'none') return;
     var d = duration();
     var target = Math.max(0, Number(seconds) || 0);
@@ -249,20 +253,31 @@
     else emitState();
   }
 
-  // Coalesce rapid key repeats so the player does not repeatedly discard buffers.
-  // A real seek may still need to buffer; never pause or force play here.
+  // Act on the first key immediately. Coalesce subsequent rapid repeats so
+  // that they do not each discard the player buffer while a seek is in flight.
   function seekRelative(delta) {
     if (engine === 'none') return;
     var d = duration();
-    var base = pendingSeek === null ? currentTime() : pendingSeek;
-    pendingSeek = Math.max(0, base + (Number(delta) || 0));
-    if (d > 0) pendingSeek = Math.min(d - 0.25, pendingSeek);
+    var base = seekBurstTarget === null ? currentTime() : seekBurstTarget;
+    var target = Math.max(0, base + (Number(delta) || 0));
+    if (d > 0) target = Math.min(d - 0.25, target);
+    if (seekBurstTarget === null) {
+      seek(target);
+      seekBurstTarget = target;
+      seekBurstDispatched = target;
+    } else {
+      seekBurstTarget = target;
+      pendingSeek = target;
+    }
     if (seekTimer) clearTimeout(seekTimer);
     seekTimer = setTimeout(function () {
-      var target = pendingSeek;
+      var last = pendingSeek;
+      var dispatched = seekBurstDispatched;
       seekTimer = null;
       pendingSeek = null;
-      if (target !== null) seek(target);
+      seekBurstTarget = null;
+      seekBurstDispatched = null;
+      if (last !== null && last !== dispatched) seek(last);
     }, 100);
   }
 
@@ -319,6 +334,8 @@
 
   function stop() {
     if (seekTimer) { clearTimeout(seekTimer); seekTimer = null; pendingSeek = null; }
+    seekBurstTarget = null;
+    seekBurstDispatched = null;
     if (autoplayTimer) { clearTimeout(autoplayTimer); autoplayTimer = null; }
     if (userStartTimer) { clearTimeout(userStartTimer); userStartTimer = null; }
     if (yt) { try { yt.stop(); yt.destroy(); } catch (e) { /* 무시 */ } }
