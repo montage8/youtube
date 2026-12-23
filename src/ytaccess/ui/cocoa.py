@@ -2,7 +2,7 @@
 
 보이스오버 친화 설계 요약
 --------------------------
-* 모든 컨트롤이 네이티브 AppKit 객체입니다. NSTableView, NSSearchField,
+* 모든 컨트롤이 네이티브 AppKit 객체입니다. NSTableView, NSTextField,
   NSButton, NSMenu 는 macOS 접근성(AX) 트리를 그대로 제공합니다.
 * 표의 각 행에는 "1번, 전체 50개 중, 제목, 채널, 길이 10분 23초, ..." 처럼
   보이스오버가 한 번에 읽을 수 있는 완전한 문장 레이블을 붙입니다.
@@ -149,21 +149,10 @@ class TableView(AppKit.NSTableView):
         objc.super(TableView, self).keyDown_(event)
 
 
-class SearchField(AppKit.NSSearchField):
-    def keyDown_(self, event: Any) -> None:
-        owner = getattr(self, "owner", None)
-        if owner is not None and owner.key_action(event) == "escape":
-            owner.focus_table()
-            owner.view_announce("검색을 취소하고 표로 돌아왔습니다.")
-            return
-        objc.super(SearchField, self).keyDown_(event)
-
-
 # --------------------------------------------------------------------------- 메뉴 동작
 class _MenuActions(NSObject):
     def performSearch_(self, _sender: Any) -> None:
-        v = self.view
-        v.controller.search(str(v.search.stringValue()).strip())
+        self.view.focus_search()
 
     def playSelected_(self, _sender: Any) -> None:
         self.view.controller.play()
@@ -355,7 +344,6 @@ class CocoaView(View):
         self.dataSource.owner = self
         self.window: Any = None
         self.table: Any = None
-        self.search: Any = None
         self.status: Any = None
         self.help_window: Any = None
 
@@ -373,19 +361,8 @@ class CocoaView(View):
         content = window.contentView()
         content.setAccessibilityLabel_("유튜브 동영상 목록 창")
 
-        # 검색창
-        search = SearchField.alloc().initWithFrame_(AppKit.NSMakeRect(20, 676, 590, 30))
-        search.setPlaceholderString_("검색어 입력 후 엔터")
-        search.setFont_(AppKit.NSFont.systemFontOfSize_(15))
-        search.setTarget_(self.actions)
-        search.setAction_("performSearch:")
-        search.setAutoresizingMask_(_WIDTH_SIZABLE | _MAX_Y_MARGIN)
-        search.setAccessibilityLabel_("검색어 입력. 검색어를 입력하고 엔터 키를 누르면 검색합니다.")
-        search.setAccessibilityHelp_("Command+F 를 누르면 이 검색창으로 이동합니다. Esc 를 누르면 표로 돌아갑니다.")
-        search.owner = self
-        content.addSubview_(search)
-
-        self._add_button(content, "검색", 620, 80, "performSearch:", "검색어를 입력한 뒤 이 버튼을 누르거나 엔터 키를 누릅니다.")
+        # 검색어는 메인 화면이 아닌 표준 입력 대화상자에서만 받습니다.
+        self._add_button(content, "검색", 620, 80, "performSearch:", "검색 대화상자를 엽니다. 입력 후 확인을 누르면 검색합니다.")
         self._add_button(content, "재생", 710, 80, "playMenuItem:", "선택한 동영상을 yt-player로 재생합니다.")
         self._add_button(content, "더 보기", 800, 90, "loadMoreMenuItem:", "동영상을 50개 더 불러옵니다.")
         self._add_button(content, "새로고침", 900, 80, "refreshMenuItem:", "현재 목록을 다시 불러옵니다.")
@@ -432,7 +409,6 @@ class CocoaView(View):
 
         self.window = window
         self.table = table
-        self.search = search
         self.status = status
 
     def _add_button(self, content: Any, title: str, x: int, width: int, action: str, label: str) -> None:
@@ -516,8 +492,18 @@ class CocoaView(View):
 
     def focus_search(self) -> None:
         self.window.makeKeyAndOrderFront_(None)
-        self.window.makeFirstResponder_(self.search)
-        self.view_announce("검색어를 입력한 뒤 엔터 키를 누르세요.")
+        answer = cocoa_bridge.ask_text(
+            "동영상 검색", "검색어를 입력한 뒤 확인을 누르세요. 취소하면 검색하지 않습니다.",
+            field_label="동영상 검색어",
+        )
+        if answer is None:
+            self.focus_table()
+            self.view_announce("검색을 취소했습니다.")
+        elif not answer.strip():
+            self.focus_table()
+            self.view_announce("검색어가 비어 있어 검색하지 않았습니다.")
+        elif self.controller:
+            self.controller.search(answer.strip())
 
     def selected_index(self) -> int:
         index = self.table.selectedRow()

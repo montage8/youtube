@@ -280,8 +280,8 @@ class AppController:
                 self.announce(f"{title}. 동영상 {count}개를 불러왔습니다. 위아래 화살표로 이동하고 엔터로 재생합니다.")
                 self.view.focus_table()
             else:
-                self.announce("검색 결과가 없습니다. 다른 검색어를 입력해 보세요.", "high")
-                self.view.focus_search()
+                self.announce("검색 결과가 없습니다. Command F로 다른 검색어를 입력해 보세요.", "high")
+                self.view.focus_table()
         elif added:
             self.announce(f"동영상 {len(added)}개를 더 불러왔습니다. 이제 총 {count}개입니다.")
         elif exhausted:

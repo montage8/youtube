@@ -104,8 +104,8 @@ def show_alert(title: str, message: str) -> None:
     alert.runModal()
 
 
-def ask_text(title: str, message: str, default: str = "") -> str | None:
-    """간단한 한 줄 입력 대화상자 (홈 검색어 변경용)."""
+def ask_text(title: str, message: str, default: str = "", *, field_label: str = "새 홈 검색어") -> str | None:
+    """접근 가능한 한 줄 입력 대화상자. 확인한 경우에만 값을 반환합니다."""
     import AppKit
 
     alert = AppKit.NSAlert.alloc().init()
@@ -115,7 +115,7 @@ def ask_text(title: str, message: str, default: str = "") -> str | None:
     field.setStringValue_(default)
     field.setBezeled_(True)
     field.setBezelStyle_(getattr(AppKit, "NSTextFieldSquareBezel", 0))
-    field.setAccessibilityLabel_("새 홈 검색어")
+    field.setAccessibilityLabel_(field_label)
     alert.setAccessoryView_(field)
     alert.addButtonWithTitle_("확인")
     alert.addButtonWithTitle_("취소")
