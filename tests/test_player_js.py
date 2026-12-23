@@ -29,3 +29,9 @@ def test_seek_coalescing_js():
         pytest.skip('node unavailable')
     script = Path(__file__).with_name('seek_js_check.js')
     subprocess.run(['node', str(script)], check=True, timeout=10)
+
+
+def test_user_start_timeout():
+    if not shutil.which('node'):
+        pytest.skip('node unavailable')
+    subprocess.run(['node', str(Path(__file__).with_name('user_start_js_check.js'))], check=True, timeout=10)

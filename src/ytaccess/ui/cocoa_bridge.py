@@ -117,7 +117,10 @@ def ask_text(title: str, message: str, default: str = "", *, field_label: str = 
     field.setBezelStyle_(getattr(AppKit, "NSTextFieldSquareBezel", 0))
     field.setAccessibilityLabel_(field_label)
     alert.setAccessoryView_(field)
-    alert.addButtonWithTitle_("확인")
+    confirm = alert.addButtonWithTitle_("확인")
+    # Return may be used to commit a Korean IME composition; it must not also
+    # activate the default button while the field has focus.
+    confirm.setKeyEquivalent_("")
     alert.addButtonWithTitle_("취소")
     alert.window().setInitialFirstResponder_(field)
     first = getattr(AppKit, "NSAlertFirstButtonReturn", 1000)

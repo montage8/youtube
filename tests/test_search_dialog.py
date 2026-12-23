@@ -24,7 +24,7 @@ def test_dialog_search_only_on_confirmation(monkeypatch):
     cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and any(isinstance(m, ast.FunctionDef) and m.name == 'focus_search' for m in n.body))
     focus = load_method(cls.name, 'focus_search', {'cocoa_bridge': bridge})
     found, messages, events = [], [], []
-    view = SimpleNamespace(window=SimpleNamespace(makeKeyAndOrderFront_=lambda _: events.append('front')),
+    view = SimpleNamespace(_search_dialog_open=False, player=None, window=SimpleNamespace(makeKeyAndOrderFront_=lambda _: events.append('front')),
                            controller=SimpleNamespace(search=found.append),
                            focus_table=lambda: events.append('table'), view_announce=messages.append)
     focus(view)
@@ -42,3 +42,19 @@ def test_search_button_opens_dialog_not_inline_search():
     calls = []
     action(SimpleNamespace(view=SimpleNamespace(focus_search=lambda: calls.append('dialog'))), None)
     assert calls == ['dialog']
+
+
+def test_home_result_cannot_steal_focus_from_dialog():
+    focus_table = load_method('CocoaView', 'focus_table', {})
+    events=[]
+    v=SimpleNamespace(_search_dialog_open=True, window=SimpleNamespace(makeKeyAndOrderFront_=lambda _:events.append('front'), makeFirstResponder_=lambda _:events.append('focus')), table=object())
+    focus_table(v)
+    assert not events
+    v._search_dialog_open=False
+    focus_table(v)
+    assert events == ['front', 'focus']
+
+
+def test_search_is_not_reentered():
+    focus = load_method('CocoaView', 'focus_search', {})
+    focus(SimpleNamespace(_search_dialog_open=True))

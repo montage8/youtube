@@ -1,0 +1,14 @@
+const fs=require('fs'),path=require('path'),assert=require('assert');
+let callbacks=new Map(), id=0, messages=[], listeners={};
+global.setTimeout=(fn,ms)=>{callbacks.set(++id,{fn,ms});return id};
+global.clearTimeout=(n)=>callbacks.delete(n);global.setInterval=()=>0;
+const el=()=>({style:{}, textContent:'',innerHTML:'',pause(){},load(){},removeAttribute(){},play(){return Promise.resolve()}});
+const els={};global.document={getElementById:n=>els[n]||(els[n]=el())};
+global.window={webkit:{messageHandlers:{ytaccess:{postMessage:m=>messages.push(JSON.parse(m))}}}};
+window.YTPlayer=function(){this.on=(name,fn)=>listeners[name]=fn;for(let n of ['setVolume','mute','unMute','load','play','pause','stop','destroy','setPlaybackRate'])this[n]=()=>{};this.getCurrentTime=()=>0;this.getDuration=()=>100};
+new Function(fs.readFileSync(path.join(__dirname,'../src/ytaccess/resources/player.js'),'utf8'))();
+const y=window.YTACCESS; const tick=()=>{let entry=[...callbacks.entries()].filter(([_,v])=>v.ms===12000).pop(); assert(entry); callbacks.delete(entry[0]);entry[1].fn()};
+y.startYTPlayer('a','test');y.armUserStartCheck();tick();assert(messages.some(m=>m.name==='user_start_failed'));
+messages=[];y.startYTPlayer('b','test');y.armUserStartCheck();listeners.playing();for(const [k,v] of [...callbacks])if(v.ms===12000){callbacks.delete(k);v.fn()} assert(!messages.some(m=>m.name==='user_start_failed'));
+y.startYTPlayer('c','test');y.armUserStartCheck();listeners.paused();for(const [k,v] of [...callbacks])if(v.ms===12000){callbacks.delete(k);v.fn()} assert(!messages.some(m=>m.name==='user_start_failed'));
+y.startYTPlayer('d','test');y.armUserStartCheck();y.stop();for(const [k,v] of [...callbacks])if(v.ms===12000){callbacks.delete(k);v.fn()} assert(!messages.some(m=>m.name==='user_start_failed'));

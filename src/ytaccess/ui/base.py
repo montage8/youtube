@@ -42,6 +42,10 @@ def normalize_key_action(chars: str = "", keycode: int | None = None, command: b
     chars = chars or ""
     if keycode == KEY_ESCAPE or chars.startswith("\x1b"):
         return "escape"
+    if command and keycode in (3, 12):
+        return "cmd:f" if keycode == 3 else "cmd:q"
+    if command and keycode in (KEY_RETURN, KEY_KEYPAD_ENTER):
+        return "cmd:return"
     if command and keycode in (KEY_SEMICOLON, KEY_APOSTROPHE):
         return "seek_back_long" if keycode == KEY_SEMICOLON else "seek_forward_long"
     if keycode in KEY_KEYPAD_DIGITS:
@@ -71,7 +75,8 @@ SHORTCUT_HELP = """유튜브 접근성 프로그램 키보드 단축키
 [동영상 표]
 위/아래 화살표  이전/다음 동영상으로 이동 (보이스오버가 제목, 채널, 길이, 날짜, 조회수를 읽어줍니다)
 엔터 또는 이중 클릭  선택한 동영상 재생
-Command+F  검색창으로 이동 (검색어 입력 후 엔터)
+Command+엔터  선택한 동영상을 음성 전용으로 재생
+Command+F  검색창 열기 (검색어 입력 후 확인 버튼 선택)
 Command+L  선택한 동영상의 링크를 클립보드에 복사
 Command+D  선택한 동영상을 MP4로 다운로드 (저장 폴더 선택 대화상자)
 Command+R  현재 목록 새로고침
@@ -93,6 +98,7 @@ S  재생 속도 느리게 (0.25배부터 2배까지 단계별로)
 L  현재 재생 위치를 음성으로 읽어주기
 Command+T  연속 반복 켜기 / 끄기 (켜면 영상이 끝나도 같은 영상을 다시 재생)
 Command+N  다음 영상 자동 재생 켜기 / 끄기 (재생목록에서 재생한 경우, 끝나면 바로 아래 영상 재생)
+Command+엔터  현재 동영상을 음성 전용으로 재생
 스페이스바  재생 / 일시정지
 M  음소거 켜기 / 끄기
 Esc  재생 종료 후 동영상 표로 돌아가기

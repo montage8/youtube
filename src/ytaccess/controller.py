@@ -84,6 +84,7 @@ class AppController:
         self._current_video: Video | None = None
         self._play_generation = 0
         self._audio_fallback_started = False
+        self._audio_force_only = False
         # 재생 속도: YouTube가 지원하는 단계 중에서 고릅니다 (0배는 재생이 멈추므로 최저 0.25배).
         self.playback_rate = 1.0
 
@@ -302,10 +303,25 @@ class AppController:
         self._now_playing_id = video.id
         self._start_video(video)
 
+    def play_audio(self, index: int | None = None, *, current: bool = False) -> None:
+        video = self._current_video if current else self._video_at(self.view.selected_index() if index is None else index)
+        if video is None:
+            self.announce("선택된 동영상이 없습니다.", "high")
+            return
+        self._play_generation += 1
+        self._current_video = video
+        self._now_playing_id = video.id
+        self._audio_fallback_started = False
+        self._audio_force_only = True
+        self.player_state = PlayerState(title=video.title, engine="adfree", playback="loading")
+        self.view.close_player()
+        self._retry_audio()
+
     def _start_video(self, video: Video) -> None:
         self._play_generation += 1
         self._current_video = video
         self._audio_fallback_started = False
+        self._audio_force_only = False
         engine = self.config.player_engine
         self.playback_rate = 1.0  # 새 영상은 항상 보통 속도(1배)로 시작
         self.player_state = PlayerState(title=video.title, engine=engine, playback="loading")
@@ -380,7 +396,9 @@ class AppController:
     def _audio_failed(self, generation: int) -> None:
         if generation != self._play_generation:
             return
-        if self.config.player_engine == "adfree" and self._current_video is not None:
+        if self._audio_force_only:
+            self.announce("음성 전용 재생 주소를 얻지 못했습니다. 영상으로 자동 전환하지 않습니다.", "high")
+        elif self.config.player_engine == "adfree" and self._current_video is not None:
             self.announce("음성 주소를 얻지 못해 공식 플레이어로 전환합니다.", "high")
             self.view.open_player(self._current_video, "ytplayer", None)
         else:
@@ -606,6 +624,9 @@ class AppController:
                 self._retry_audio()
             else:
                 self.announce("자동 재생이 시작되지 않았습니다. 스페이스바를 눌러 재생해 주세요.", "high")
+        elif name == "user_start_failed":
+            if self.player_state.engine == "ytplayer" and not self._audio_fallback_started:
+                self._retry_audio()
         elif name in ("error", "unplayable"):
             if not self._audio_fallback_started:
                 self._retry_audio()

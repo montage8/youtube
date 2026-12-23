@@ -45,7 +45,7 @@ RESOURCES = Path(__file__).resolve().parent.parent / "resources"
 _PLAYER_HINT = (
     "동영상 재생 창. 숫자 0부터 9는 영상 길이의 0부터 90퍼센트 지점으로 이동, "
     "세미콜론은 5초 뒤로, 아포스트로피는 5초 앞으로, 커맨드를 함께 누르면 5분 이동, U와 D는 볼륨, F와 S는 재생 속도, "
-    "L은 현재 위치 읽기, 스페이스바는 재생과 일시정지, Esc는 닫기입니다."
+    "L은 현재 위치 읽기, 스페이스바는 재생과 일시정지, 커맨드 엔터는 음성 전용, Esc는 닫기입니다."
 )
 
 
@@ -145,7 +145,7 @@ class PlayerWebView(WKWebView):
     def performKeyEquivalent_(self, event: Any) -> bool:
         # Command key equivalents can be dispatched before keyDown by AppKit.
         mask = getattr(AppKit, "NSEventModifierFlagCommand", None) or getattr(AppKit, "NSCommandKeyMask", 1 << 20)
-        if event.modifierFlags() & mask and int(event.keyCode()) in (39, 41):
+        if event.modifierFlags() & mask and int(event.keyCode()) in (3, 12, 36, 76, 39, 41):
             owner = getattr(self, "owner", None)
             if owner is not None and owner.handle_key(event):
                 return True
@@ -365,6 +365,12 @@ class CocoaPlayerWindow:
         if not action:
             return False
         if action.startswith("cmd:"):
+            if action == "cmd:return":
+                self.controller.play_audio(current=True)
+                return True
+            if action == "cmd:q":
+                AppKit.NSApplication.sharedApplication().terminate_(None)
+                return True
             if self.controller.handle_command(action):
                 return True
             if action == "cmd:w":
@@ -417,6 +423,7 @@ class CocoaPlayerWindow:
                     kind, point, 0, time.monotonic(), self._window.windowNumber(), None, 1, 1, 1.0
                 )
                 AppKit.NSApplication.sharedApplication().sendEvent_(event)
+            self.eval_js("window.YTACCESS.armUserStartCheck();")
             return
         self.eval_js("window.YTACCESS.toggle();")
 

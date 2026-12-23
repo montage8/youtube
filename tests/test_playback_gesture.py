@@ -27,9 +27,9 @@ def test_user_gesture_uses_native_click_once_then_normal_toggle():
                         _window=SimpleNamespace(windowNumber=lambda: 123), eval_js=js.append)
     fn(v)
     assert not v._waiting_for_start_gesture and [c[0] for c in clicks] == [1, 2]
-    assert clicks[0][1] == (50, 40) and not js
+    assert clicks[0][1] == (50, 40) and js == ['window.YTACCESS.armUserStartCheck();']
     fn(v)
-    assert js == ['window.YTACCESS.toggle();']
+    assert js == ['window.YTACCESS.armUserStartCheck();', 'window.YTACCESS.toggle();']
 
 
 def test_blocked_event_only_marks_unstarted_youtube_player():

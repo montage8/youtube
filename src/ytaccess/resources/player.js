@@ -29,6 +29,7 @@
   var playback = 'idle';
   var lastError = '';
   var autoplayTimer = null;
+  var userStartTimer = null;
   var seekTimer = null;
   var pendingSeek = null;
 
@@ -102,6 +103,10 @@
 
   function setState(value) {
     playback = value;
+    if ((value === 'playing' || value === 'paused' || value === 'ended' || value === 'error') && userStartTimer) {
+      clearTimeout(userStartTimer);
+      userStartTimer = null;
+    }
     emitState();
   }
 
@@ -111,6 +116,16 @@
       // 사용자가 일시정지한 경우는 자동 재생 실패가 아니다.
       if (playback === 'loading' || playback === 'buffering' || playback === 'idle') {
         post('event', { name: 'autoplay_blocked' });
+      }
+    }, 12000);
+  }
+
+  function armUserStartCheck() {
+    if (userStartTimer) clearTimeout(userStartTimer);
+    userStartTimer = setTimeout(function () {
+      userStartTimer = null;
+      if (engine === 'ytplayer' && (playback === 'loading' || playback === 'buffering' || playback === 'idle')) {
+        post('event', { name: 'user_start_failed' });
       }
     }, 12000);
   }
@@ -305,6 +320,7 @@
   function stop() {
     if (seekTimer) { clearTimeout(seekTimer); seekTimer = null; pendingSeek = null; }
     if (autoplayTimer) { clearTimeout(autoplayTimer); autoplayTimer = null; }
+    if (userStartTimer) { clearTimeout(userStartTimer); userStartTimer = null; }
     if (yt) { try { yt.stop(); yt.destroy(); } catch (e) { /* 무시 */ } }
     yt = null;
     try {
@@ -322,6 +338,7 @@
     ready: function () { return true; },
     startYTPlayer: startYTPlayer,
     startNative: startNative,
+    armUserStartCheck: armUserStartCheck,
     seek: seek,
     seekPercent: seekPercent,
     seekRelative: seekRelative,

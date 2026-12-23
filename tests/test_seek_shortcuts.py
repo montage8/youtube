@@ -36,3 +36,11 @@ def test_announcement_target_calculated_before_mutating_shared_state():
     view.player_seek_relative = seek
     ctrl.handle_player_key('seek_forward')
     assert '15초' in view.announcements[-1]
+
+
+def test_command_return_and_global_shortcuts_use_physical_keys():
+    for code in (36,76):
+        assert normalize_key_action('', code, True) == 'cmd:return'
+        assert normalize_key_action('\r', code, False) == 'return'
+    assert normalize_key_action('ㄹ', 3, True) == 'cmd:f'
+    assert normalize_key_action('ㅂ', 12, True) == 'cmd:q'

@@ -140,6 +140,9 @@ class TableView(AppKit.NSTableView):
         owner = getattr(self, "owner", None)
         if owner is not None:
             action = owner.key_action(event)
+            if action == "cmd:return":
+                owner.controller.play_audio()
+                return
             if action == "return":
                 owner.controller.play()
                 return
@@ -156,6 +159,9 @@ class _MenuActions(NSObject):
 
     def playSelected_(self, _sender: Any) -> None:
         self.view.controller.play()
+
+    def playAudioMenuItem_(self, _sender: Any) -> None:
+        self.view.controller.play_audio(current=bool(self.view.player and self.view.player.visible))
 
     def searchMenuItem_(self, _sender: Any) -> None:
         self.view.focus_search()
@@ -281,6 +287,7 @@ def build_main_menu(actions: _MenuActions) -> None:
     video_menu = AppKit.NSMenu.alloc().initWithTitle_("동영상")
     video_menu.addItem_(_item("검색…", "searchMenuItem:", "f", actions))
     video_menu.addItem_(_item("선택한 동영상 재생", "playMenuItem:", "", actions))
+    video_menu.addItem_(_item("음성 전용으로 재생 (⌘Enter)", "playAudioMenuItem:", "\r", actions))
     video_menu.addItem_(_item("링크 복사", "copyLinkMenuItem:", "l", actions))
     video_menu.addItem_(_item("MP4로 다운로드…", "downloadMenuItem:", "d", actions))
     video_menu.addItem_(AppKit.NSMenuItem.separatorItem())
@@ -346,6 +353,7 @@ class CocoaView(View):
         self.table: Any = None
         self.status: Any = None
         self.help_window: Any = None
+        self._search_dialog_open = False
 
     # ------------------------------------------------------------------ UI 구성
     def build(self) -> None:
@@ -487,15 +495,25 @@ class CocoaView(View):
             self.view_announce(text)
 
     def focus_table(self) -> None:
+        if self._search_dialog_open:
+            return
         self.window.makeKeyAndOrderFront_(None)
         self.window.makeFirstResponder_(self.table)
 
     def focus_search(self) -> None:
-        self.window.makeKeyAndOrderFront_(None)
-        answer = cocoa_bridge.ask_text(
-            "동영상 검색", "검색어를 입력한 뒤 확인을 누르세요. 취소하면 검색하지 않습니다.",
-            field_label="동영상 검색어",
-        )
+        if self._search_dialog_open:
+            return
+        self._search_dialog_open = True
+        try:
+            if self.player and self.player.visible and self.controller:
+                self.controller.handle_player_key("escape")
+            self.window.makeKeyAndOrderFront_(None)
+            answer = cocoa_bridge.ask_text(
+                "동영상 검색", "검색어를 입력한 뒤 확인 버튼을 누르세요. 취소하면 검색하지 않습니다.",
+                field_label="동영상 검색어",
+            )
+        finally:
+            self._search_dialog_open = False
         if answer is None:
             self.focus_table()
             self.view_announce("검색을 취소했습니다.")
