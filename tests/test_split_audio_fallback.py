@@ -34,12 +34,20 @@ def test_if_neither_direct_video_nor_audio_is_available_embedded_is_attempted_on
     assert '유튜브에서' in view.announcements[-1]
 
 
-def test_no_autoplay_tries_audio_then_requests_user_action_if_it_also_cannot_start():
+def test_embedded_autoplay_blocked_requests_user_action_without_audio_fallback():
     controller,view=build()
     controller.backend.resolve_audio=lambda video:'https://example.test/audio.m4a'
     controller.play(0)
     controller.player_event('autoplay_blocked')
-    assert view.player_opened[-1][1:] == ('adfree','https://example.test/audio.m4a')
-    controller.player_event('autoplay_blocked')
-    assert len(view.player_opened)==2
+    assert len(view.player_opened) == 1
     assert '스페이스바' in view.announcements[-1]
+    assert not controller._audio_fallback_started
+
+
+def test_direct_autoplay_blocked_still_tries_audio():
+    controller,view=build('adfree')
+    controller.backend.resolve_stream=lambda video:'https://example.test/video.mp4'
+    controller.backend.resolve_audio=lambda video:'https://example.test/audio.m4a'
+    controller.play(0)
+    controller.player_event('autoplay_blocked')
+    assert view.player_opened[-1][1:] == ('adfree','https://example.test/audio.m4a')

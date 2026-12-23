@@ -17,6 +17,7 @@ from __future__ import annotations
 import functools
 import json
 import threading
+import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -159,6 +160,7 @@ class CocoaPlayerWindow:
         self.state = PlayerState()
         self.visible = False
         self._pending: tuple[Video, str, str | None] | None = None
+        self._waiting_for_start_gesture = False
         self._page_ready = False
         self._page_failed = False
         self._used_inline_fallback = False
@@ -244,6 +246,7 @@ class CocoaPlayerWindow:
     # ------------------------------------------------------------------ 열기/닫기
     def open(self, video: Video, engine: str, stream_url: str | None = None) -> None:
         self._pending = (video, engine, stream_url)
+        self._waiting_for_start_gesture = False
         self._page_ready = False
         self._page_failed = False
         self.state = PlayerState(title=video.title, engine=engine, playback="loading", volume=self.config.start_volume)
@@ -324,9 +327,13 @@ class CocoaPlayerWindow:
     def on_state(self, state: PlayerState) -> None:
         state.title = state.title or self.state.title or "재생 중"
         self.state = state
+        if state.playback == "playing":
+            self._waiting_for_start_gesture = False
         self.controller.set_player_state(state)
 
     def on_event(self, name: str, detail: str = "") -> None:
+        if name == "autoplay_blocked" and self.state.engine == "ytplayer" and self.state.current_time == 0:
+            self._waiting_for_start_gesture = True
         self.controller.player_event(name, detail)
 
     def on_close_button(self) -> None:
@@ -392,6 +399,25 @@ class CocoaPlayerWindow:
         self.state.volume = min(100.0, max(0.0, self.state.volume + float(delta)))
 
     def player_toggle(self) -> None:
+        unstarted_embed = (
+            self.state.engine == "ytplayer" and self.state.current_time == 0
+            and self.state.playback in ("loading", "buffering")
+        )
+        if (self._waiting_for_start_gesture or unstarted_embed) and self._webView is not None and self.visible:
+            # Only after an explicit Space key, activate the embedded player's central
+            # play button using a native AppKit mouse event, not a DOM click. WKWebView
+            # can reject asynchronous JS play() as it is no longer a user gesture.
+            self._waiting_for_start_gesture = False
+            bounds = self._webView.bounds()
+            point = self._webView.convertPoint_toView_(
+                (bounds.size.width / 2, bounds.size.height / 2), None
+            )
+            for kind in (AppKit.NSEventTypeLeftMouseDown, AppKit.NSEventTypeLeftMouseUp):
+                event = AppKit.NSEvent.mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure_(
+                    kind, point, 0, time.monotonic(), self._window.windowNumber(), None, 1, 1, 1.0
+                )
+                AppKit.NSApplication.sharedApplication().sendEvent_(event)
+            return
         self.eval_js("window.YTACCESS.toggle();")
 
     def player_mute(self) -> None:

@@ -600,7 +600,9 @@ class AppController:
             else:
                 self.announce("동영상 재생이 끝났습니다. Esc 키를 누르면 표로 돌아갑니다.")
         elif name == "autoplay_blocked":
-            if not self._audio_fallback_started:
+            if self.player_state.engine == "ytplayer":
+                self.announce("자동 재생이 시작되지 않았습니다. 스페이스바를 눌러 재생해 주세요.", "high")
+            elif not self._audio_fallback_started:
                 self._retry_audio()
             else:
                 self.announce("자동 재생이 시작되지 않았습니다. 스페이스바를 눌러 재생해 주세요.", "high")
